@@ -1,10 +1,10 @@
 # GedeNaz App
 
-Aplicación de escritorio (Python + MySQL) y cliente Android en desarrollo (Kivy + API FastAPI) para la gestión de inventario de joyas de la empresa GedeNaz. Proyecto del curso Taller de Sistemas de Información (INFB8082), Grupo N°6.
+Aplicación de escritorio (Python + MySQL) y cliente Android (Kivy) para la gestión de inventario de joyas de la empresa GedeNaz. Proyecto del curso Taller de Sistemas de Información (INFB8082), Grupo N°6.
 
 Incluye registro de ventas desde el inventario, boletas internas, descuento de stock, planes de cuotas sin interés con abonos parciales, calendario con historial por fecha y hora e indicadores de productos y tallas más vendidas por destinatario. Las estadísticas también resumen la cantidad de ventas e ingresos del mes actual. Los productos registran material y talla; cada línea de venta conserva si fue para hombre o mujer.
 
-Para probar todo en tu computador (API + TiDB + app móvil) sigue la [guía de pruebas locales](docs/GUIA_PRUEBAS_LOCAL.md).
+Al iniciar la aplicación de escritorio puedes elegir **Inventario local** o **Datos en la nube**. El inventario local usa SQLite en `data/gedenaz_local.sqlite3`, sin depender de un servidor local; la opción nube permite consultar TiDB y reemplazar los datos completos en cualquiera de los dos sentidos.
 
 ## Memoria y bitácora
 
@@ -29,7 +29,7 @@ Este proyecto se desarrolla en modalidad **spec-first**: antes de programar un c
 python -m venv venv
 # Windows: .\venv\Scripts\Activate.ps1   |   macOS/Linux: source venv/bin/activate
 pip install -r requirements.txt
-cp .env.example .env   # y completar credenciales de MySQL
+cp .env.example .env   # configurar la conexión TiDB DB_*
 pytest
 # Windows PowerShell, desde la raíz del proyecto:
 $env:PYTHONPATH = "src"; python -m gedenaz.main
@@ -37,17 +37,16 @@ $env:PYTHONPATH = "src"; python -m gedenaz.main
 
 Detalle completo en [05-entorno-desarrollo.md](docs/specs/05-entorno-desarrollo.md).
 
-## Cliente Android (en desarrollo)
+## Cliente Android
 
-La app de escritorio permanece en `src/gedenaz/ui/`. El cliente Kivy de Android está en `mobile/` y se conecta únicamente a la API; las credenciales de MySQL permanecen en el servidor.
+La app de escritorio permanece en `src/gedenaz/ui/`. El cliente Kivy de Android está en `mobile/` y se conecta directamente a TiDB por MySQL/TLS, sin pasar por la API.
 
-1. En `.env`, configura `API_ADMIN_USERNAME` y `API_ADMIN_PASSWORD` con credenciales propias.
-2. En TiDB Cloud Starter/Essential, descarga el certificado CA desde **Connect** y configura `DB_HOST`, `DB_PORT=4000`, `DB_USER`, `DB_PASSWORD`, `DB_NAME` y `DB_SSL_CA` en el entorno donde se ejecute la API.
-3. Crea las tablas con `python scripts/apply_schema.py` e inicia la API desde la raíz del proyecto con `python scripts/run_api.py`. Para reutilizar el `env.tidb` de databaseconnect, define `GEDENAZ_ENV_FILE=env.tidb` (ver la guía de pruebas locales).
-4. En Android, ingresa la URL de la API. Para producción, publica la API detrás de HTTPS y no expongas MySQL a internet.
-5. Para generar un APK de prueba, usa Linux o WSL2, instala Buildozer allí y, desde `mobile/`, ejecuta `buildozer android debug`.
+1. El APK incluye el host `gateway01.us-east-1.prod.aws.tidbcloud.com`, puerto `4000`, la base `gedenaz_final` y el certificado CA de TiDB.
+2. Las credenciales de acceso deben configurarse en `mobile/build_defaults.py` antes de compilar el APK. La app no muestra controles de configuración al usuario y no necesita ejecutar la API.
+3. Para generar un APK, usa Linux o WSL2, instala Buildozer y, desde `mobile/`, ejecuta `buildozer android debug`.
+4. El menú móvil ofrece inventario SQLite local en el dispositivo y datos en TiDB, con productos, ventas, cuotas, abonos, calendario, estadísticas y sincronización.
 
-El cliente móvil de este avance incluye inicio de sesión e inventario de consulta. Los endpoints del servidor ya contemplan ventas, cuotas y estadísticas; sus pantallas móviles aún requieren migración. La guía de desarrollo está en [docs/specs/05-entorno-desarrollo.md](docs/specs/05-entorno-desarrollo.md).
+El cliente móvil se conecta directamente a TiDB usando MySQL/TLS; no requiere ejecutar la API. El inventario local del móvil se guarda en SQLite dentro del dispositivo y es independiente del archivo local del escritorio. Para conectarse sin completar la configuración en cada teléfono, el APK debe compilarse con credenciales TiDB; esas credenciales pueden extraerse del APK, por lo que se recomienda usar un usuario de base de datos con permisos mínimos. Consulta [docs/specs/05-entorno-desarrollo.md](docs/specs/05-entorno-desarrollo.md).
 
 Para habilitar ventas en una base existente, seleccionar la base `gedenaz` en MySQL Workbench y ejecutar las sentencias `CREATE TABLE venta` y `CREATE TABLE detalle_venta` de `src/gedenaz/data/schema.sql` (sin repetir las sentencias `CREATE INDEX` del inventario). La boleta generada es un comprobante interno, no un documento tributario electrónico.
 

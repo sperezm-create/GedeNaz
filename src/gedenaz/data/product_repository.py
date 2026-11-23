@@ -21,7 +21,7 @@ class InMemoryProductRepository:
         item = dict(product)
         item.setdefault("material", "Sin especificar")
         item.setdefault("talla", "Única")
-        item["id"] = len(self._items) + 1
+        item["id"] = max((int(existing.get("id", 0)) for existing in self._items), default=0) + 1
         item["activo"] = 1
         item["fecha_creacion"] = datetime.now()
         item["fecha_ultimo_ingreso"] = item["fecha_creacion"]

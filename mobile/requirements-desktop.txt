@@ -1,3 +1,5 @@
 # Solo para probar la app movil en una ventana de escritorio (no es para el APK).
 kivy>=2.3
-requests>=2.31
+mysql-connector-python>=9.0
+python-dotenv>=1.0
+tzdata>=2024.1

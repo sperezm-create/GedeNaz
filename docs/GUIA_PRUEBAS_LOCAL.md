@@ -1,8 +1,6 @@
 # Guía para probar GedeNaz en tu computador (WSL / Ubuntu)
 
-El proyecto ya trae tu `.env` (TiDB, usuario y clave) y `secrets/tidb-ca.pem`. La app usa la base **`gedenaz_final`** (la base `gedenaz` es del otro proyecto y tiene tablas distintas).
-
-**Usuario y contraseña de la app:** los de `API_ADMIN_USERNAME` y `API_ADMIN_PASSWORD` del `.env`. Son los mismos en la app de escritorio, la app móvil y la API.
+Configura en `.env` la conexión TiDB (`DB_*`). La base local usa SQLite en `data/gedenaz_local.sqlite3` y no requiere instalar ni iniciar MySQL. La app usa la base **`gedenaz_final`** en TiDB (la base `gedenaz` es del otro proyecto y tiene tablas distintas).
 
 ## 1. Instalar (una sola vez)
 
@@ -30,21 +28,20 @@ source venv/bin/activate
 PYTHONPATH=src python -m gedenaz.main
 ```
 
-Se abre el login. Con usuario/contraseña incorrectos muestra un mensaje bajo los campos y puedes reintentar de inmediato. Una vez dentro tienes inventario, ventas, cuotas, calendario y estadísticas, guardados en TiDB.
+Al iniciar, elige **Inventario local** o **Datos en la nube**. La primera apertura crea el archivo SQLite local. En Datos en la nube puedes consultar tablas de TiDB o copiar todos los datos en cualquiera de las dos direcciones; la base de destino se reemplaza, después de confirmar la operación.
 
-## 4. API y app móvil (opcional)
+## 4. App móvil (opcional)
 
-Terminal 1:
-```bash
-python scripts/run_api.py          # http://127.0.0.1:8000  (documentación en /docs)
-```
-Terminal 2:
+La app Kivy se conecta directamente a la base TiDB configurada para el escritorio, con TLS. No necesita iniciar `scripts/run_api.py`.
+
+Para ejecutarla en el computador:
 ```bash
 pip install -r mobile/requirements-desktop.txt
 sudo apt install -y libgl1 libmtdev1 libsdl2-2.0-0
 python mobile/main.py
 ```
-Ingresa tu usuario y contraseña (el servidor ya viene como `http://127.0.0.1:8000`).
+
+El cliente móvil reutiliza la configuración del entorno de desarrollo cuando se ejecuta desde el repositorio. Para el APK, define el usuario y contraseña en `mobile/build_defaults.py` antes de compilar; el usuario final no verá controles de configuración. El menú móvil ofrece una opción local en el dispositivo y otra compartida, con inventario, ventas, pagos, calendario, estadísticas y sincronización.
 
 ## 5. Pruebas automáticas
 ```bash
@@ -57,7 +54,6 @@ pytest
 |---|---|
 | `Unknown database 'gedenaz_final'` | Ejecuta `python scripts/apply_schema.py` (la crea). |
 | `Unknown column ...` | `DB_NAME` debe ser `gedenaz_final`, no `gedenaz`. |
-| `Usuario o contraseña incorrectos` | Usa los de `API_ADMIN_USERNAME` / `API_ADMIN_PASSWORD` en `.env`. |
 | `Invalid CA Certificate` | Debe existir `secrets/tidb-ca.pem`. |
 | `No module named tkinter` | `sudo apt install -y python3-tk`. |
 | No abre ninguna ventana | Falta WSLg: `wsl --update` en PowerShell de Windows y `wsl --shutdown`. |

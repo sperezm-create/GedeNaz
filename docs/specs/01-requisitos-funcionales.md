@@ -143,3 +143,10 @@ Usuario único del sistema: **administrador** (Gedalias / Nazareth), sin diferen
 | Fase 4 · Cierre | Pruebas de regresión, manual de usuario, video demo | H6 — Entrega Informe Final |
 
 Ver detalle completo de fechas y responsables en [04-plan-de-trabajo.md](04-plan-de-trabajo.md).
+# Selección de base de datos
+
+- Al iniciar, la aplicación ofrece Inventario local y Datos en la nube.
+- El inventario local usa una base MySQL persistente en el equipo.
+- Datos en la nube permite consultar las tablas actuales de TiDB, copiar todos los datos locales a TiDB reemplazando su contenido, o reemplazar los datos locales con los de TiDB.
+- Las copias requieren confirmación explícita y conservan IDs, ventas, boletas, cuotas y abonos.
+- No se solicita usuario ni contraseña de aplicación.

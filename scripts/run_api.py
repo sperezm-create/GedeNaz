@@ -15,12 +15,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "src"))
 
 import uvicorn  # noqa: E402
 
-from gedenaz.config import get_api_credentials, get_db_config  # noqa: E402
+from gedenaz.config import get_cloud_db_config  # noqa: E402
 
 
 def main() -> None:
-    get_api_credentials()  # falla temprano si faltan usuario/clave de la API
-    cfg = get_db_config()
+    cfg = get_cloud_db_config()
     host = os.getenv("GEDENAZ_API_HOST", "0.0.0.0")
     port = int(os.getenv("GEDENAZ_API_PORT", "8000"))
     print(f"Base de datos: {cfg.database}@{cfg.host}:{cfg.port}")

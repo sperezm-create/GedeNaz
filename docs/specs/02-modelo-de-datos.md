@@ -210,5 +210,5 @@ Este script vivirá en `src/gedenaz/data/schema.sql` (Fase 1.2 de la Carta Gantt
 ## Decisiones de diseño a confirmar con el equipo/empresa
 
 1. **Baja lógica vs. física en RF4**: se propone `activo` (baja lógica) para no perder historial y evitar el riesgo de "Análisis de Riesgos" del informe (pérdida de datos por mala configuración de BD). RF2 (listar) debe filtrar por `activo = 1` por defecto.
-2. **Autenticación**: el informe no pide login (un único tipo de usuario, sin roles). Se asume que la app no implementa autenticación en esta versión. Si el equipo decide agregarla, documentar aquí primero.
+2. **Autenticación**: no hay autenticación de aplicación; tanto el cliente de escritorio como la API aceptan las solicitudes sin usuario ni contraseña.
 3. **Categorías**: el informe menciona anillos, collares, pulseras, aros "y otros accesorios" como ejemplos, no como lista cerrada. Se modela `categoria` como texto libre en vez de tabla/catálogo aparte, para mantener el alcance simple; revisar si el equipo prefiere una tabla `categoria` normalizada.

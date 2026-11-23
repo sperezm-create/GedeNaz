@@ -213,7 +213,7 @@ class InMemorySalesRepository:
                 )
             raise
 
-        sale_id = len(self._sales) + 1
+        sale_id = max((int(existing.get("id", 0)) for existing in self._sales), default=0) + 1
         sale = {
             "id": sale_id,
             "fecha": datetime.now(),

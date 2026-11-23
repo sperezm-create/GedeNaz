@@ -56,8 +56,7 @@ Dependencias del proyecto ([03-arquitectura.md](03-arquitectura.md)):
 cp .env.example .env      # Windows: copy .env.example .env
 ```
 
-Completar `.env` con las credenciales locales de MySQL (host, usuario, contraseña, nombre de base de datos). **Nunca** commitear `.env` (ya está en `.gitignore`).
-Para iniciar la API, añadir también `API_ADMIN_USERNAME` y `API_ADMIN_PASSWORD` con credenciales propias; la API no acepta credenciales predeterminadas.
+Completar `.env` con `DB_*` para TiDB. La base local SQLite se crea en `data/gedenaz_local.sqlite3` al elegir Inventario local; no requiere servidor MySQL local. **Nunca** commitear `.env` (ya está en `.gitignore`).
 
 ## 5. Configurar VS Code
 
@@ -72,7 +71,7 @@ python -c "import mysql.connector, dotenv, pytest; print('entorno OK')"
 pytest --version
 ```
 
-## API para el cliente Android
+## Conexión móvil directa a TiDB
 
 Desde Windows PowerShell, en la raíz del repositorio:
 
@@ -81,9 +80,9 @@ $env:PYTHONPATH = "src"
 python -m gedenaz.api
 ```
 
-La API escucha en el puerto `8000`. Puedes revisar su documentación OpenAPI en `/docs`. En un servidor remoto, configura HTTPS antes de permitir conexiones con credenciales y restringe el acceso a MySQL para que solo lo use el servidor de la API.
+La app móvil actual no utiliza la API. Se conecta directamente a TiDB con la configuración MySQL y TLS, igual que el escritorio. Durante la ejecución desde el repositorio, reutiliza la configuración cargada desde `.env` o `env.tidb`.
 
-Para TiDB Cloud Starter/Essential, descarga el certificado CA desde **Connect** y configúralo en el `.env` del servidor API:
+Para el APK, el host predeterminado es `gateway01.us-east-1.prod.aws.tidbcloud.com`, el puerto es `4000` y la base es `gedenaz_final`. Define el usuario y contraseña en `mobile/build_defaults.py` antes de compilar; la app no ofrece un formulario de configuración. El APK incluye el certificado CA en `mobile/assets/tidb-ca.pem`.
 
 ```dotenv
 DB_HOST=el-host-indicado-por-TiDB
@@ -94,7 +93,7 @@ DB_NAME=gedenaz
 DB_SSL_CA=C:/ruta/local/tidb-ca.pem
 ```
 
-La conexión MySQL activa verificación TLS del certificado y del nombre del servidor cuando `DB_SSL_CA` está configurado. No guardes el certificado local ni credenciales en Git; conserva la clave en un gestor seguro y configura estas variables en el servicio donde despliegues la API.
+La conexión móvil valida el certificado TLS. Evita guardar credenciales reales en Git. Las credenciales incluidas en un APK pueden recuperarse, por lo que, si las incorporas para facilitar el acceso, usa una cuenta con permisos mínimos.
 
 ## APK de prueba con Kivy
 
@@ -106,7 +105,7 @@ En WSL2, instala Buildozer en un entorno virtual Linux y, desde el directorio `m
 buildozer android debug
 ```
 
-El APK de depuración se genera en `mobile/bin/`. Instálalo en la tablet con Android Debug Bridge (`adb install`) y conecta el cliente a una URL alcanzable de la API. No uses HTTP sin cifrar fuera de una red de desarrollo controlada.
+El APK de depuración se genera en `mobile/bin/`. Instálalo en la tablet con Android Debug Bridge (`adb install`). El dispositivo debe tener acceso de red al endpoint TiDB; no hace falta ejecutar la API.
 
 ## Convenciones del repositorio
 

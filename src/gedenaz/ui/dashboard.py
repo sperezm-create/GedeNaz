@@ -15,7 +15,7 @@ TEXT = "#2f2a2a"
 ACCENT = "#c7a36a"
 ACCENT_DARK = "#8a6b3b"
 BORDER = "#e7d7bf"
-CATEGORIES = ("Anillo", "Pulsera", "Collar", "Aros")
+CATEGORIES = ("Anillo", "Pulsera", "Collar", "Aros", "Otros")
 MONTHS = (
     "01 - Enero", "02 - Febrero", "03 - Marzo", "04 - Abril",
     "05 - Mayo", "06 - Junio", "07 - Julio", "08 - Agosto",
@@ -68,7 +68,6 @@ class DashboardView:
         self.calendar_sales_map = {}
 
         self.root.title("GedeNaz - Inventario")
-        self.root.geometry("1100x620")
         self.root.configure(bg=LIGHT)
 
         notebook = ttk.Notebook(self.root)
@@ -76,7 +75,13 @@ class DashboardView:
 
         footer = ttk.Frame(self.root, padding=(18, 8, 18, 14))
         footer.pack(fill="x", side="bottom")
-        ttk.Button(footer, text="Cerrar sesión", command=self.on_logout).pack(side="right")
+        menu_button = tk.Button(
+            footer, text="←  Menú", command=self.on_logout,
+            font=("Segoe UI", 10, "bold"), bg=ACCENT_DARK, fg="white",
+            activebackground="#72572f", activeforeground="white",
+            relief="flat", bd=0, cursor="hand2", padx=16, pady=8,
+        )
+        menu_button.pack(side="right")
 
         self.form_tab = ttk.Frame(notebook, padding=18)
         self.list_tab = ttk.Frame(notebook, padding=18)

@@ -105,7 +105,6 @@ def create_client(*, fail_create=False):
     app = create_app(
         product_service=ProductServiceStub(),
         sales_service=sales,
-        credentials=("tablet-admin", "test-password"),
     )
     return TestClient(app), sales
 
@@ -119,30 +118,20 @@ def test_health_does_not_require_authentication():
     assert response.json() == {"status": "ok"}
 
 
-def test_protected_endpoint_requires_valid_credentials():
+def test_api_has_no_login_or_authentication_requirement():
     client, _ = create_client()
 
     response = client.get("/products")
-
-    assert response.status_code == 401
-
-
-def test_login_accepts_configured_credentials():
-    client, _ = create_client()
-
-    response = client.post(
-        "/auth/login",
-        auth=("tablet-admin", "test-password"),
-    )
+    login = client.post("/auth/login")
 
     assert response.status_code == 200
-    assert response.json() == {"username": "tablet-admin"}
+    assert login.status_code == 404
 
 
 def test_products_are_returned_with_json_safe_decimal_values():
     client, _ = create_client()
 
-    response = client.get("/products", auth=("tablet-admin", "test-password"))
+    response = client.get("/products")
 
     assert response.status_code == 200
     assert response.json()[0]["precio"] == "12500.00"
@@ -153,7 +142,6 @@ def test_sale_endpoint_normalizes_installment_date():
 
     response = client.post(
         "/sales",
-        auth=("tablet-admin", "test-password"),
         json={
             "items": [{"product_id": 7, "quantity": 2}],
             "payment_plan": {
@@ -174,7 +162,6 @@ def test_business_validation_errors_are_returned_as_bad_request():
 
     response = client.post(
         "/sales",
-        auth=("tablet-admin", "test-password"),
         json={"items": [{"product_id": 7, "quantity": 2}]},
     )
 
@@ -185,7 +172,7 @@ def test_business_validation_errors_are_returned_as_bad_request():
 def test_size_stats_endpoint_returns_sales_by_product_size_and_recipient():
     client, _ = create_client()
 
-    response = client.get("/stats/sizes", auth=("tablet-admin", "test-password"))
+    response = client.get("/stats/sizes")
 
     assert response.status_code == 200
     assert response.json()[0]["talla_producto"] == "16"
@@ -197,7 +184,6 @@ def test_monthly_stats_endpoint_returns_requested_month_totals():
 
     response = client.get(
         "/stats/monthly?year=2026&month=5",
-        auth=("tablet-admin", "test-password"),
     )
 
     assert response.status_code == 200
@@ -214,7 +200,6 @@ def test_monthly_stats_endpoint_rejects_invalid_month():
 
     response = client.get(
         "/stats/monthly?year=2026&month=13",
-        auth=("tablet-admin", "test-password"),
     )
 
     assert response.status_code == 422
@@ -225,7 +210,6 @@ def test_monthly_history_endpoint_returns_all_monthly_totals():
 
     response = client.get(
         "/stats/monthly/history",
-        auth=("tablet-admin", "test-password"),
     )
 
     assert response.status_code == 200

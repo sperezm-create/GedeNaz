@@ -3,10 +3,12 @@
 title = GedeNaz
 package.name = gedenaz
 package.domain = cl.gedenaz
-source.dir = .
-source.include_exts = py,kv
+source.dir = ..
+source.include_exts = py,kv,pem,sql,png
+source.exclude_dirs = .git,venv,.venv,mobile/venv,docs,tests,.buildozer,build
+source.exclude_patterns = .env,env.tidb,secrets/*,*.sqlite3,*.sqlite3-wal,*.sqlite3-shm
 version = 0.1.0
-requirements = python3,kivy,requests
+requirements = python3,kivy,mysql-connector-python,python-dotenv,tzdata
 orientation = portrait
 fullscreen = 0
 

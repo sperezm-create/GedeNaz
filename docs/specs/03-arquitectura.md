@@ -4,7 +4,7 @@
 
 ## Arquitectura
 
-El diagrama siguiente corresponde al cliente de escritorio existente. El cliente Android usa Kivy y accede al mismo dominio a través de `src/gedenaz/api.py`; la tablet no se conecta directamente a MySQL.
+El escritorio y el cliente Android usan las mismas reglas de negocio y se conectan directamente a TiDB mediante MySQL/TLS. Cada cliente conserva su propia base SQLite local; Android no requiere la API para consultar la nube.
 
 ```
 ┌─────────────────────────┐
@@ -28,7 +28,7 @@ El diagrama siguiente corresponde al cliente de escritorio existente. El cliente
 | Lenguaje | Python (última versión estable) | Definido en informe |
 | Interfaz gráfica | **Tkinter** (`tkinter` + `tkinter.ttk`, librería estándar) | Cero dependencias externas, cero costo, currícula del curso; decisión de equipo 2026-09-09 |
 | Interfaz Android | **Kivy** | Cliente móvil empaquetable como APK mediante Buildozer |
-| API | **FastAPI + Uvicorn** | Expone los casos de uso al cliente Android sin entregar credenciales de la base de datos |
+| API | FastAPI + Uvicorn (opcional) | Interfaz HTTP auxiliar; no participa en el cliente Android actual |
 | Base de datos | MySQL Server | Definido en informe |
 | Administración BD | MySQL Workbench | Definido en informe |
 | Conector Python↔MySQL | `mysql-connector-python` (conector oficial) | "Conector estándar de Python para MySQL" (informe 8.3) |
@@ -38,7 +38,7 @@ El diagrama siguiente corresponde al cliente de escritorio existente. El cliente
 | Pruebas | `pytest` | Estándar de facto en Python, sin costo |
 | Config / secretos | Variables de entorno vía `.env` (no versionado) | Evita credenciales de MySQL en el repo |
 
-El usuario y contraseña de la API se configuran mediante `API_ADMIN_USERNAME` y `API_ADMIN_PASSWORD`. La autenticación HTTP Basic debe transportarse por HTTPS en cualquier despliegue no local.
+El cliente Android necesita credenciales MySQL para conectarse directamente a TiDB. Las credenciales configuradas dentro del APK pueden extraerse; usa una cuenta con permisos limitados. La API sigue disponible como componente opcional, pero el cliente Android no la utiliza.
 
 Presupuesto de herramientas: **$0** (todo open source o de licencia gratuita).
 
@@ -70,7 +70,10 @@ Proyecto/
 
 - `ui/` **no** contiene lógica de negocio ni SQL: solo arma la interfaz y llama a `logic/`.
 - `logic/` contiene las validaciones de [01-requisitos-funcionales.md](01-requisitos-funcionales.md) (campos obligatorios, tipos de dato, stock no negativo, etc.) y orquesta llamadas a `data/`. No importa nada de `tkinter`.
-- `data/` es la única capa que habla con MySQL (usa `mysql-connector-python`); expone repositorios que reflejan el esquema de [02-modelo-de-datos.md](02-modelo-de-datos.md).
-- `api.py` valida las solicitudes HTTP y orquesta los servicios existentes. `mobile/` contiene el cliente Kivy y no incluye credenciales de MySQL.
+- `data/` administra el acceso MySQL de escritorio y los repositorios que reflejan el esquema de [02-modelo-de-datos.md](02-modelo-de-datos.md). `mobile/database_client.py` reutiliza dichos servicios para conectar directamente con TiDB o SQLite local.
+- `api.py` valida solicitudes HTTP y orquesta servicios para usos auxiliares; el cliente Kivy no depende de ella.
 
 Esta separación permite, si más adelante se requiere, cambiar la librería de UI sin tocar la lógica de negocio ni el acceso a datos.
+# Selección de persistencia
+
+La aplicación de escritorio y Android usan la misma API para elegir el archivo SQLite local o TiDB. Para que Android vea las mismas bases, la API debe correr en el computador que aloja el SQLite local. Ambas interfaces ofrecen inventario, ventas, pagos, calendario, estadísticas y copia completa entre los dos destinos. El acceso de aplicación no requiere login.

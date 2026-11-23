@@ -49,8 +49,10 @@ def create_connection(config: DBConfig | None = None) -> MySQLConnection:
     return mysql.connector.connect(**connection_options)
 
 
-def with_connection(operation: Callable[[MySQLConnection], object]) -> object:
-    connection = create_connection()
+def with_connection(
+    operation: Callable[[MySQLConnection], object], config=None
+) -> object:
+    connection = create_connection(config)
     try:
         return operation(connection)
     finally:

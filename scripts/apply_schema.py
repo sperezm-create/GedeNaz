@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT / "src"))
 
 import mysql.connector  # noqa: E402
 
-from gedenaz.config import get_db_config  # noqa: E402
+from gedenaz.config import get_cloud_db_config  # noqa: E402
 from gedenaz.data.database import _mysql_offset, _resolve_ca_path  # noqa: E402
 
 DEFAULT_SQL = ROOT / "src" / "gedenaz" / "data" / "schema_cloud.sql"
@@ -34,7 +34,7 @@ def _statements(sql_text: str) -> list[str]:
 
 def main() -> None:
     sql_path = Path(sys.argv[1]) if len(sys.argv) > 1 else DEFAULT_SQL
-    cfg = get_db_config()
+    cfg = get_cloud_db_config()
     if not re.fullmatch(r"[A-Za-z0-9_]+", cfg.database):
         raise SystemExit(f"DB_NAME invalido: {cfg.database!r}")
 
