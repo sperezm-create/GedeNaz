@@ -73,7 +73,8 @@ class RaisedButton(Button):
             self.shadow = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9)])
             self.surface_tint = Color(*self.surface_color)
             self.surface = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(9)])
-        self.bind(pos=self._update_surface, size=self._update_surface, state=self._update_surface,
+        # Kivy 3's Button no longer exposes the legacy `state` event here.
+        self.bind(pos=self._update_surface, size=self._update_surface,
                   disabled=self._update_surface)
         self._update_surface()
 
@@ -81,7 +82,7 @@ class RaisedButton(Button):
         x, y = self.pos
         self.shadow.pos = (x, y - dp(3))
         self.shadow.size = self.size
-        pressed = self.state == "down"
+        pressed = False
         self.surface.pos = (x, y - dp(2) if pressed else y)
         self.surface.size = self.size
         self.shadow_tint.a = .1 if pressed else .22
@@ -91,8 +92,7 @@ class RaisedButton(Button):
 class ArrowBackButton(ButtonBehavior, FloatLayout):
     def __init__(self, callback, **kwargs):
         super().__init__(size_hint=(None, None), size=(dp(48), dp(40)), **kwargs)
-        self.bind(on_release=callback, pos=self._update_surface, size=self._update_surface,
-                  state=self._update_surface)
+        self.bind(on_release=callback, pos=self._update_surface, size=self._update_surface)
         with self.canvas.before:
             self._shadow_color = Color(.16, .12, .08, .22)
             self._shadow = RoundedRectangle(radius=[dp(9)])
@@ -110,11 +110,15 @@ class ArrowBackButton(ButtonBehavior, FloatLayout):
     def _update_surface(self, *_):
         self._shadow.pos = (self.x, self.y-dp(3))
         self._shadow.size = self.size
-        self._surface.pos = (self.x, self.y-dp(2) if self.state == "down" else self.y)
+        self._surface.pos = (self.x, self.y-dp(2))
         self._surface.size = self.size
 
 
 def make_button(text, callback, secondary=False, height=48, width=None, centered=False, font_size="14sp"):
+    # Numeric font sizes are pixels in Kivy; convert them to dp-scaled sp so
+    # compact navigation buttons remain readable on high-density phones.
+    if isinstance(font_size, (int, float)):
+        font_size = f"{font_size}sp"
     item = RaisedButton(
         BUTTON_SECONDARY if secondary else BUTTON_PRIMARY,
         text=text, size_hint_y=None, height=dp(height), font_size=font_size,
@@ -129,18 +133,23 @@ def make_button(text, callback, secondary=False, height=48, width=None, centered
 
 
 def styled_popup(title, content, size_hint=(.9, None), height=dp(250), auto_dismiss=True):
-    card = BoxLayout(orientation="vertical", padding=dp(16), spacing=dp(10))
+    card = BoxLayout(orientation="vertical", padding=(dp(16), dp(20)), spacing=dp(10))
     with card.canvas.before:
         Color(*CARD)
         card._surface = RoundedRectangle(pos=card.pos, size=card.size, radius=[dp(16)])
     card.bind(pos=lambda widget, *_: setattr(widget._surface, "pos", widget.pos),
               size=lambda widget, *_: setattr(widget._surface, "size", widget.size))
     if title:
-        card.add_widget(Label(
-            text=title, color=TITLE, bold=True, font_size="19sp",
-            size_hint_y=None, height=dp(30), halign="left", valign="middle",
-            text_size=(Window.width*.78, dp(30)),
-        ))
+        title_label = Label(
+            text=title, color=TITLE, bold=True, font_size="18sp",
+            size_hint_y=None, height=dp(34), halign="left", valign="middle",
+        )
+        title_label.bind(
+            size=lambda widget, _size: setattr(
+                widget, "text_size", (max(widget.width, dp(1)), widget.height),
+            ),
+        )
+        card.add_widget(title_label)
     card.add_widget(content)
     return Popup(
         title="", content=card, size_hint=size_hint, height=height,
@@ -239,17 +248,13 @@ class SelectOption(Button):
         with self.canvas.before:
             self._tint = Color(*CARD)
             self._surface = RoundedRectangle(pos=self.pos, size=self.size, radius=[dp(6)])
-        self.bind(pos=self._sync_surface, size=self._sync_surface, state=self._on_state)
+        self.bind(pos=self._sync_surface, size=self._sync_surface)
         self.bind(on_release=lambda *_: callback(value))
         self._sync_surface()
 
     def _sync_surface(self, *_):
         self._surface.pos = self.pos
         self._surface.size = self.size
-
-    def _on_state(self, *_):
-        self._tint.rgba = ICON_BG if self.state == "down" else CARD
-
 
 class CompactSelect(BoxLayout):
     """Inline animated selection field; options expand in flow without covering content."""
@@ -521,8 +526,9 @@ class MainMenuScreen(Screen):
     def _check_cloud(self, client):
         try:
             client.health()
-        except RuntimeError:
-            Clock.schedule_once(lambda _dt: self._cloud_unavailable(), 0)
+        except RuntimeError as error:
+            print(f"[TiDB] Falló la conexión desde el móvil: {error}")
+            Clock.schedule_once(lambda _dt, detail=str(error): self._cloud_unavailable(detail), 0)
         else:
             Clock.schedule_once(lambda _dt: self._cloud_ready(), 0)
 
@@ -535,9 +541,12 @@ class MainMenuScreen(Screen):
         self.local_button.disabled = False
         self.cloud_button.disabled = False
 
-    def _cloud_unavailable(self):
+    def _cloud_unavailable(self, detail=""):
         self._stop_cloud_loading()
-        App.get_running_app().notify("No se pudo abrir la información compartida. Revisa tu conexión.", True)
+        message = "No se pudo conectar a TiDB."
+        if detail:
+            message += f"\n{detail}"
+        App.get_running_app().notify(message, True)
 
     def _cloud_ready(self):
         self._stop_cloud_loading()
@@ -670,7 +679,8 @@ class BaseFeatureScreen(Screen):
             for label, screen_name in (("Inventario", "inventory"), ("Ventas", "sales"),
                                        ("Calendario", "calendar"), ("Estadísticas", "stats")):
                 nav.add_widget(make_button(
-                    label, lambda _btn, name=screen_name: self.go(name), height=40, font_size=12,
+                    label, lambda _btn, *args, name=screen_name: self.go(name),
+                    height=40, font_size=12,
                 ))
             self.root_box.add_widget(nav)
         self.status = Label(text="", color=MUTED, font_size="12sp", size_hint_y=None, height=0,
@@ -979,7 +989,11 @@ class SalesScreen(BaseFeatureScreen):
         self.cart_label = add_wrapped_label(self.register_view, "Carrito vacío", 12, TEXT)
         self.register_view.add_widget(make_button("Actualizar productos", self.refresh, secondary=True,
                                                   height=36, width=180, centered=True, font_size="12sp"))
-        self.payment_type = CompactSelect(text="Pago completo", values=("Pago completo", "En cuotas"), size_hint_y=None, height=dp(48))
+        self.payment_type = SelectHeader(
+            text="Pago completo", surface_color=SELECTED_FIELD_BG, label_color=TITLE,
+            size_hint_y=None, height=dp(48),
+        )
+        self.payment_type.bind(on_release=self._open_payment_type_options)
         self.payment_type.bind(text=self.toggle_installments)
         self.register_view.add_widget(self.payment_type)
         self.plan_fields = BoxLayout(orientation="vertical", size_hint_y=None, height=0,
@@ -990,6 +1004,8 @@ class SalesScreen(BaseFeatureScreen):
         payment_date_row = GridLayout(cols=2, size_hint_y=None, height=dp(48), spacing=dp(8))
         payment_date_row.add_widget(self.frequency)
         payment_date_row.add_widget(self.due_date)
+        self.payment_date_row = payment_date_row
+        self.frequency.bind(height=self._sync_installment_layout)
         self.plan_fields.add_widget(self.installment_count)
         self.plan_fields.add_widget(payment_date_row)
         self.register_view.add_widget(self.plan_fields)
@@ -1001,7 +1017,16 @@ class SalesScreen(BaseFeatureScreen):
                                                  height=36, width=180, centered=True, font_size="12sp"))
         self.sale_select = CompactSelect(text="Selecciona una boleta", values=(), emphasized=True,
                                          size_hint_y=None, height=dp(48))
+        self.sale_select.bind(text=self._update_sale_payment_summary)
         self.history_view.add_widget(self.sale_select)
+        self.sale_payment_summary = Label(
+            text="Selecciona una venta para ver su forma de pago.", color=MUTED,
+            font_size="13sp", size_hint_y=None, height=dp(24), halign="left", valign="middle",
+        )
+        self.sale_payment_summary.bind(
+            size=lambda widget, _size: setattr(widget, "text_size", widget.size),
+        )
+        self.history_view.add_widget(self.sale_payment_summary)
         self.sale_action_row = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(6))
         self.sale_action_row.add_widget(make_button("Ver boleta", self.show_receipt, secondary=True, height=42))
         self.sale_action_row.add_widget(make_button("Anular venta", self.cancel_sale, secondary=True, height=42))
@@ -1043,9 +1068,54 @@ class SalesScreen(BaseFeatureScreen):
 
     def toggle_installments(self, *_):
         enabled = self.payment_type.text == "En cuotas"
-        self.plan_fields.height = dp(101) if enabled else 0
-        self.plan_fields.opacity = 1 if enabled else 0
-        self.plan_fields.disabled = not enabled
+        if enabled:
+            if not self.plan_fields.children:
+                self.plan_fields.add_widget(self.installment_count)
+                self.plan_fields.add_widget(self.payment_date_row)
+            self.plan_fields.disabled = False
+            self.plan_fields.opacity = 1
+            self._sync_installment_layout()
+        else:
+            self.plan_fields.clear_widgets()
+            self.plan_fields.height = 0
+            self.plan_fields.opacity = 0
+            self.plan_fields.disabled = True
+
+    def _open_payment_type_options(self, *_):
+        content = BoxLayout(orientation="vertical", size_hint_y=None, spacing=dp(8))
+        content.bind(minimum_height=content.setter("height"))
+        heading = Label(
+            text="Forma de pago", color=TITLE, bold=True, font_size="18sp",
+            size_hint_y=None, height=dp(34), halign="left", valign="middle",
+        )
+        heading.bind(
+            size=lambda widget, _size: setattr(
+                widget, "text_size", (max(widget.width, dp(1)), widget.height),
+            ),
+        )
+        content.add_widget(heading)
+        for option in ("Pago completo", "En cuotas"):
+            content.add_widget(make_button(
+                option,
+                lambda *_args, value=option: self._select_payment_type(value, popup),
+                height=46,
+            ))
+        popup = styled_popup("", content, size_hint=(.84, None), height=dp(220))
+        popup.open()
+
+    def _select_payment_type(self, value, popup):
+        self.payment_type.text = value
+        popup.dismiss()
+
+    def _sync_installment_layout(self, *_):
+        if not hasattr(self, "payment_date_row"):
+            return
+        row_height = max(dp(48), self.frequency.height, self.due_date.height)
+        self.payment_date_row.height = row_height
+        if self.payment_type.text == "En cuotas":
+            self.plan_fields.height = (
+                self.installment_count.height + row_height + self.plan_fields.spacing
+            )
 
     def refresh(self, *_):
         if App.get_running_app().current_database == "cloud":
@@ -1077,6 +1147,23 @@ class SalesScreen(BaseFeatureScreen):
         self.sale_select.values = labels
         if self.sale_select.text not in labels:
             self.sale_select.text = labels[0] if labels else "Sin ventas registradas"
+        self._update_sale_payment_summary()
+
+    def _update_sale_payment_summary(self, *_):
+        sale = self.selected_sale()
+        if not sale:
+            self.sale_payment_summary.text = "Selecciona una venta para ver su forma de pago."
+            return
+        plan = sale.get("payment_plan")
+        if not plan:
+            self.sale_payment_summary.text = "Forma de pago: pago completo."
+            return
+        count = len(plan.get("cuotas", [])) or int(plan.get("cantidad_cuotas", 0))
+        frequency = str(plan.get("frecuencia", "")).strip().lower()
+        frequency = {
+            "semanal": "semanales", "quincenal": "quincenales", "mensual": "mensuales",
+        }.get(frequency, frequency)
+        self.sale_payment_summary.text = f"Forma de pago: {count} cuotas {frequency}."
 
     def add_cart_item(self, *_):
         product = self.available.get(self.product_select.text)
@@ -1189,10 +1276,15 @@ class SalesScreen(BaseFeatureScreen):
     @staticmethod
     def show_message(title, text):
         content = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(10))
-        scroll = ScrollView()
-        label = Label(text=text, color=TEXT, halign="left", valign="top", size_hint_y=None,
-                      text_size=(Window.width-dp(60), None))
-        label.bind(texture_size=lambda obj, size: setattr(obj, "height", size[1]))
+        scroll = ScrollView(do_scroll_x=False, do_scroll_y=True)
+        label = Label(
+            text=text, color=TEXT, halign="left", valign="top",
+            size_hint=(1, None), padding=(dp(4), dp(4)),
+        )
+        label.bind(
+            size=lambda obj, _size: setattr(obj, "text_size", (max(obj.width-dp(8), 1), None)),
+            texture_size=lambda obj, size: setattr(obj, "height", max(size[1]+dp(8), dp(30))),
+        )
         scroll.add_widget(label)
         content.add_widget(scroll)
         popup = styled_popup(title, content, size_hint=(.94, .75))
@@ -1888,6 +1980,10 @@ class CloudDataScreen(BaseFeatureScreen):
 
 class GedeNazMobileApp(App):
     def build(self):
+        Window.bind(
+            on_keyboard=self._handle_android_back,
+            on_request_close=self._handle_android_close,
+        )
         self.current_database = "local"
         self.local_database_path = Path(self.user_data_dir) / "gedenaz_local.sqlite3"
         self.database_client = MobileDatabaseClient(self.local_database_path)
@@ -1907,6 +2003,22 @@ class GedeNazMobileApp(App):
         self._toast = None
         self._toast_timer = None
         return self.root_container
+
+    def _handle_android_back(self, _window, key, *_args):
+        # Android Back is reported as Escape (27) by Kivy. Keep the app open
+        # on the main menu; elsewhere, mirror the in-app "Menú" button.
+        if key not in (4, 27, 1001, 1073742106):
+            return False
+        return self._return_to_menu()
+
+    def _handle_android_close(self, *_args):
+        # Some Android SDL builds dispatch Back as a close request instead.
+        return self._return_to_menu()
+
+    def _return_to_menu(self):
+        if self.screen_manager.current != "menu":
+            self.screen_manager.current = "menu"
+        return True
 
     def notify(self, message, error=False):
         if not getattr(self, "root_container", None) or not message:
