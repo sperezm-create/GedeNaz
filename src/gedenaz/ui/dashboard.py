@@ -236,7 +236,7 @@ class DashboardView:
 
         self.sale_cart_tree = ttk.Treeview(
             container,
-            columns=("codigo", "nombre", "material", "talla", "destinatario", "cantidad", "precio", "subtotal"),
+            columns=("codigo", "nombre", "material", "talla", "destinatario", "cantidad", "precio", "subtotal", "quitar"),
             show="headings",
             height=8,
         )
@@ -249,9 +249,16 @@ class DashboardView:
             ("cantidad", "Cantidad", 90),
             ("precio", "Precio unitario", 130),
             ("subtotal", "Subtotal", 130),
+            ("quitar", "×", 34),
         ):
             self.sale_cart_tree.heading(column, text=title)
-            self.sale_cart_tree.column(column, width=width, anchor="w" if column in ("codigo", "nombre") else "e")
+            self.sale_cart_tree.column(
+                column, width=width,
+                anchor="w" if column in ("codigo", "nombre") else "center" if column == "quitar" else "e",
+                stretch=column != "quitar",
+            )
+        self.sale_cart_tree.bind("<Button-1>", self.remove_sale_cart_item)
+        self.sale_cart_tree_keys = {}
         self.sale_cart_tree.pack(fill="both", expand=True, pady=(0, 8))
 
         actions = ttk.Frame(container)
@@ -558,6 +565,7 @@ class DashboardView:
     def refresh_sale_cart(self):
         for row in self.sale_cart_tree.get_children():
             self.sale_cart_tree.delete(row)
+        self.sale_cart_tree_keys = {}
         total = Decimal("0")
         for (product_id, recipient), entry in self.sale_cart.items():
             product = entry["product"]
@@ -565,7 +573,7 @@ class DashboardView:
             price = Decimal(str(product["precio"]))
             subtotal = price * quantity
             total += subtotal
-            self.sale_cart_tree.insert(
+            row_id = self.sale_cart_tree.insert(
                 "",
                 tk.END,
                 values=(
@@ -577,9 +585,22 @@ class DashboardView:
                     quantity,
                     format_clp(price),
                     format_clp(subtotal),
+                    "×",
                 ),
             )
+            self.sale_cart_tree_keys[row_id] = (product_id, recipient)
         self.sale_total_var.set(f"Total: {format_clp(total)}")
+
+    def remove_sale_cart_item(self, event):
+        if (self.sale_cart_tree.identify_region(event.x, event.y) != "cell"
+                or self.sale_cart_tree.identify_column(event.x) != "#9"):
+            return
+        row_id = self.sale_cart_tree.identify_row(event.y)
+        key = self.sale_cart_tree_keys.get(row_id)
+        if key in self.sale_cart:
+            del self.sale_cart[key]
+            self.refresh_sale_cart()
+            return "break"
 
     def clear_sale_cart(self):
         self.sale_cart.clear()

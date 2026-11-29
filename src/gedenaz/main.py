@@ -132,7 +132,7 @@ class AppController:
     def local_to_cloud(self):
         confirmed = messagebox.askyesno(
             "Confirmar reemplazo de TiDB",
-            "Se reemplazarán todos los productos, ventas, boletas, planes de pago, cuotas y abonos de TiDB con los datos locales.\n\n¿Continuar?",
+            "Se reemplazarán todos los productos, ventas, boletas, planes de pago, cuotas y abonos de TiDB con los datos locales. Los productos eliminados sin ventas se borrarán; los asociados a ventas se conservarán inactivos para mantener el historial.\n\n¿Continuar?",
             icon="warning",
         )
         if not confirmed:

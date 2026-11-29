@@ -583,7 +583,7 @@ class CloudMenuScreen(Screen):
         add_wrapped_label(box, "Consulta o actualiza la información de tu equipo.", 13, MUTED)
         self._card(box, "list", "Consultar información", "Revisa productos, ventas y pagos guardados.",
                    "Ver información", self.consult)
-        self._card(box, "upload", "Enviar datos a la nube", "La información de este dispositivo reemplazará la que se encuentra en la nube.",
+        self._card(box, "upload", "Enviar datos a la nube", "Reemplaza la nube; elimina productos borrados sin ventas y conserva los ligados al historial.",
                    "Enviar copia", lambda *_: self.confirm_sync("local_to_cloud"))
         self._card(box, "download", "Descargar información", "La información de la nube reemplazará la de este dispositivo.",
                    "Descargar", lambda *_: self.confirm_sync("cloud_to_local"))
@@ -603,7 +603,7 @@ class CloudMenuScreen(Screen):
 
     def confirm_sync(self, direction):
         title, warning, action, progress = (
-            ("Enviar una copia", "La información compartida se reemplazará con los datos de este dispositivo. ¿Deseas continuar?",
+            ("Enviar una copia", "La información compartida se reemplazará con los datos de este dispositivo. Los productos eliminados sin ventas se borrarán; los asociados a ventas se conservarán inactivos para mantener el historial. ¿Deseas continuar?",
              App.get_running_app().database_client.copy_local_to_cloud, "Enviando información…")
             if direction == "local_to_cloud"
             else ("Descargar información", "Los datos de este dispositivo se reemplazarán con la información compartida. ¿Deseas continuar?",
@@ -961,7 +961,8 @@ class ProductScreen(BaseFeatureScreen):
             inventory.search.text = ""
             inventory.category_filter.text = "Todas las categorías"
             self.go("inventory")
-            inventory.status_text("Producto guardado.")
+            inventory.refresh()
+            inventory.status_text("Producto guardado. Inventario actualizado.")
         except (ValueError, RuntimeError) as error:
             self.status_text(str(error), True)
 
@@ -1006,7 +1007,11 @@ class SalesScreen(BaseFeatureScreen):
         item_row.add_widget(recipient_column)
         self.register_view.add_widget(item_row)
         self.register_view.add_widget(make_button("Agregar al carrito", self.add_cart_item, height=40))
-        self.cart_label = add_wrapped_label(self.register_view, "Carrito vacío", 12, TEXT)
+        self.cart_container = BoxLayout(
+            orientation="vertical", size_hint_y=None, spacing=dp(4),
+        )
+        self.cart_container.bind(minimum_height=self.cart_container.setter("height"))
+        self.register_view.add_widget(self.cart_container)
         self.register_view.add_widget(make_button("Actualizar productos", self.refresh, secondary=True,
                                                   height=36, width=180, centered=True, font_size="12sp"))
         self.payment_type = SelectHeader(
@@ -1063,6 +1068,8 @@ class SalesScreen(BaseFeatureScreen):
         self.history_view.add_widget(payment_row)
         self.history_view.add_widget(make_button("Registrar abono", self.add_payment, height=40))
         self.cart = {}
+        self.cart_products = {}
+        self._render_cart()
         self.products = []
         self.sales = []
         self.available = {}
@@ -1175,15 +1182,30 @@ class SalesScreen(BaseFeatureScreen):
             self.sale_payment_summary.text = "Selecciona una venta para ver su forma de pago."
             return
         plan = sale.get("payment_plan")
+        payment_status = self._sale_payment_status(sale, plan)
         if not plan:
-            self.sale_payment_summary.text = "Forma de pago: pago completo."
+            self.sale_payment_summary.text = (
+                f"Forma de pago: pago completo.\nEstado de la venta: {payment_status}."
+            )
             return
         count = len(plan.get("cuotas", [])) or int(plan.get("cantidad_cuotas", 0))
         frequency = str(plan.get("frecuencia", "")).strip().lower()
         frequency = {
             "semanal": "semanales", "quincenal": "quincenales", "mensual": "mensuales",
         }.get(frequency, frequency)
-        self.sale_payment_summary.text = f"Forma de pago: {count} cuotas {frequency}."
+        self.sale_payment_summary.text = (
+            f"Forma de pago: {count} cuotas {frequency}.\n"
+            f"Estado de la venta: {payment_status}."
+        )
+
+    @staticmethod
+    def _sale_payment_status(sale, plan):
+        if sale.get("anulada"):
+            return "Anulada"
+        if not plan:
+            return "Pagada (pago completo)"
+        balance = Decimal(str(plan.get("saldo_pendiente", 0)))
+        return "Pagada" if balance <= 0 else "Pendiente"
 
     def add_cart_item(self, *_):
         product = self.available.get(self.product_select.text)
@@ -1196,17 +1218,67 @@ class SalesScreen(BaseFeatureScreen):
             if already + quantity > int(product["stock"]):
                 raise ValueError(f"Stock insuficiente. Disponible: {product['stock']}.")
             self.cart[key] = self.cart.get(key, 0) + quantity
-            lines, total = [], Decimal("0")
-            for (pid, recipient), count in self.cart.items():
-                item = next(p for p in self.products if p["id"] == pid)
-                subtotal = Decimal(str(item["precio"])) * count
-                total += subtotal
-                lines.append(f"{item['nombre']} - {recipient} - {count} × {money(item['precio'])} = {money(subtotal)}")
-            self.cart_label.text = "Carrito\n" + "\n".join(lines) + f"\n\nTotal: {money(total)}"
+            self.cart_products[key] = product
+            self._render_cart()
             self.quantity.text = "1"
             self.status_text("Producto agregado al carrito.")
         except (ValueError, StopIteration) as error:
             self.status_text(str(error), True)
+
+    def _render_cart(self):
+        self.cart_container.clear_widgets()
+        if not self.cart:
+            add_wrapped_label(self.cart_container, "Carrito vacío", 12, TEXT)
+            return
+
+        total = Decimal("0")
+        for (product_id, recipient), quantity in self.cart.items():
+            key = (product_id, recipient)
+            item = next(
+                (p for p in self.products if p["id"] == product_id),
+                self.cart_products.get(key),
+            )
+            if item is None:
+                continue
+            price = Decimal(str(item["precio"]))
+            subtotal = price * quantity
+            total += subtotal
+            row = BoxLayout(orientation="horizontal", size_hint_y=None, spacing=dp(5))
+            description = Label(
+                text=(f"{item['nombre']} - {recipient}: {quantity} × "
+                      f"{money(price)} = {money(subtotal)}"),
+                color=TEXT, font_size="12sp", halign="left", valign="middle",
+                size_hint_y=None, padding=(dp(6), dp(4)),
+            )
+            description.bind(
+                width=lambda widget, width: setattr(
+                    widget, "text_size", (max(width - dp(8), dp(1)), None),
+                ),
+                texture_size=lambda widget, size: setattr(
+                    widget, "height", max(size[1] + dp(8), dp(34)),
+                ),
+            )
+            remove_button = make_button(
+                "×", lambda *_args, key=(product_id, recipient): self.remove_cart_item(key),
+                secondary=True, height=34, width=38, font_size="18sp",
+            )
+            row.add_widget(description)
+            row.add_widget(remove_button)
+            row.height = max(description.height, remove_button.height)
+            description.bind(height=lambda widget, height: setattr(
+                row, "height", max(height, remove_button.height),
+            ))
+            self.cart_container.add_widget(row)
+
+        add_wrapped_label(self.cart_container, f"Total: {money(total)}", 12, TEXT, bold=True)
+
+    def remove_cart_item(self, key):
+        if key not in self.cart:
+            return
+        del self.cart[key]
+        self.cart_products.pop(key, None)
+        self._render_cart()
+        self.status_text("Producto quitado del carrito.")
 
     def complete_sale(self, *_):
         if not self.cart:
@@ -1222,7 +1294,8 @@ class SalesScreen(BaseFeatureScreen):
                 for (pid, recipient), count in self.cart.items()
             ], plan)
             self.cart.clear()
-            self.cart_label.text = "Venta registrada. Carrito vacío."
+            self.cart_products.clear()
+            self._render_cart()
             self.refresh()
             App.get_running_app().screen_manager.get_screen("inventory").refresh()
             self.status_text("Venta registrada y stock actualizado.")
@@ -1269,9 +1342,15 @@ class SalesScreen(BaseFeatureScreen):
         try:
             plan = self.db_client.get_payment_plan(int(sale["id"]))
             if not plan:
-                self.payment_summary.text = "Esta venta no tiene un plan de cuotas."
+                self.payment_summary.text = (
+                    "Esta venta no tiene un plan de cuotas.\n"
+                    f"Estado de la venta: {self._sale_payment_status(sale, plan)}."
+                )
                 return
-            lines = [f"Plan {plan['frecuencia']} - Total {money(plan['monto_total'])}"]
+            lines = [
+                f"Plan {plan['frecuencia']} - Total {money(plan['monto_total'])}",
+                f"Estado de la venta: {self._sale_payment_status(sale, plan)}",
+            ]
             for installment in plan.get("cuotas", []):
                 lines.append(f"Cuota {installment['numero']} - vence {installment['fecha_vencimiento']} - "
                              f"{installment['estado']} - saldo {money(installment['saldo'])}")

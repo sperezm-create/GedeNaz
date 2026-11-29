@@ -112,8 +112,17 @@ def _replace_tables(target: DBConfig, snapshots):
 
 
 def copy_local_to_cloud(local_store, cloud: DBConfig) -> dict[str, int]:
-    """Reemplaza TiDB con la copia del archivo SQLite local."""
-    return _replace_tables(cloud, local_store.export_tables())
+    """Reemplaza TiDB con la copia local, purgando bajas sin historial."""
+    snapshots = local_store.export_tables()
+    products_with_sales = {
+        int(row["producto_id"]) for row in snapshots["detalle_venta"]
+    }
+    snapshots["producto"] = [
+        row for row in snapshots["producto"]
+        if int(row.get("activo", 1)) == 1
+        or int(row["id"]) in products_with_sales
+    ]
+    return _replace_tables(cloud, snapshots)
 
 
 def copy_cloud_to_local(cloud: DBConfig, local_store) -> dict[str, int]:
