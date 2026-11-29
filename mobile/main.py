@@ -647,10 +647,14 @@ class CloudMenuScreen(Screen):
     def _sync_succeeded(self, count, target_mode):
         self.sync_in_progress = False
         app = App.get_running_app()
+        app.database_client.select_database(target_mode)
+        app.current_database = target_mode
         for screen_name in ("inventory", "sales", "calendar", "stats", "cloud_data"):
             screen = app.screen_manager.get_screen(screen_name)
             screen._loaded_modes.discard(target_mode)
             screen._auto_requested_modes.discard(target_mode)
+        if target_mode == "local":
+            app.screen_manager.current = "inventory"
         app.notify(f"Información actualizada. Registros procesados: {count}.")
 
 
@@ -885,17 +889,33 @@ class InventoryScreen(BaseFeatureScreen):
 
     def confirm_delete(self, product):
         content = BoxLayout(orientation="vertical", padding=dp(14), spacing=dp(10))
-        content.add_widget(Label(
+        message = Label(
             text=f"¿Eliminar {product['nombre']} del inventario?", color=TEXT,
             font_size="14sp", halign="center", valign="middle",
-            size_hint_y=None, height=dp(38), text_size=(Window.width*.72, dp(38)),
-        ))
+            size_hint_y=None, text_size=(Window.width*.72, None),
+        )
+        message.bind(
+            width=lambda widget, width: setattr(
+                widget, "text_size", (max(width, dp(1)), None),
+            ),
+            texture_size=lambda widget, size: setattr(
+                widget, "height", max(size[1] + dp(8), dp(38)),
+            ),
+        )
+        content.add_widget(message)
         actions = BoxLayout(size_hint_y=None, height=dp(46), spacing=dp(8))
+        content.size_hint_y = None
+        content.bind(minimum_height=content.setter("height"))
         popup = styled_popup("Confirmar eliminación", content, size_hint=(.84, None),
                              height=dp(190), auto_dismiss=False)
         actions.add_widget(make_button("Cancelar", lambda *_: popup.dismiss(), secondary=True))
         actions.add_widget(make_button("Eliminar", lambda *_: self._delete(product, popup)))
         content.add_widget(actions)
+        content.bind(
+            height=lambda _widget, height: setattr(
+                popup, "height", min(Window.height * .7, max(dp(190), height + dp(100))),
+            ),
+        )
         popup.open()
 
     def _delete(self, product, popup):
